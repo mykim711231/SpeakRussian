@@ -1,33 +1,33 @@
+import React from 'react';
 import { createRoot } from 'react-dom/client';
 import { HashRouter } from 'react-router-dom';
 import App from './App';
-import { loadContent } from './data';
-import './pwa/style.css';
-import './style.css';
+import './index.css';
+import { useOfflineStore } from './stores/useOfflineStore';
+import { isStandalone, maybeOpenInChrome } from './lib/inapp';
 
-const root = createRoot(document.getElementById('root')!);
+maybeOpenInChrome();
 
-// 첫 페인트를 course.json 네트워크 응답에 묶지 않는다.
-// React 스플래시를 즉시 그리고, 콘텐츠는 그 뒤에 비동기로 불러온다
-// (course.json 은 SW precache 대상이라 두 번째 실행부터는 즉시 뜬다).
-root.render(
-  <div className="boot-splash" aria-hidden="true">
-    <img src={`${import.meta.env.BASE_URL}icons/icon-192.png`} alt="" className="boot-splash__icon" />
-    <div className="boot-splash__spinner" />
-  </div>,
+// 설치 앱이 설정 딥링크로 다시 열려도 새 실행은 홈에서 시작한다.
+if (isStandalone() && /^#\/settings(?:[/?]|$)/.test(window.location.hash)) {
+  const base = import.meta.env.BASE_URL;
+  const entry = window.location.pathname === `${base}browser.html` ? `${base}browser.html` : base;
+  window.history.replaceState(window.history.state, '', new URL(entry, window.location.origin).href);
+}
+
+createRoot(document.getElementById('root')!).render(
+  <React.StrictMode>
+    <HashRouter>
+      <App />
+    </HashRouter>
+  </React.StrictMode>,
 );
 
-void loadContent()
-  .then((content) => {
-    document.documentElement.lang = content.course.locale;
-    document.documentElement.dir = /^(ar|he|fa|ur|dv|ps)(-|$)/i.test(content.course.locale) ? 'rtl' : 'ltr';
-    root.render(<HashRouter><App content={content} /></HashRouter>);
-  })
-  .catch(() => {
-    root.render(
-      <main className="stack">
-        <h1>교재를 불러오지 못했어요.</h1>
-        <button type="button" onClick={() => location.reload()}>다시 시도</button>
-      </main>,
-    );
-  });
+// 화면을 먼저 그린 뒤 유휴 시간에 오프라인 준비를 시작한다.
+// lib/pwa(오프라인·TTS·콘텐츠 로더)는 동적 import 로 분리해 초기 번들에서 뺀다.
+const startOffline = () => void import('./lib/pwa')
+  .then((mod) => mod.startOfflineFeatures())
+  .catch(() => useOfflineStore.setState({ core: 'error' }));
+const idle = (window as Window & { requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number }).requestIdleCallback;
+if (idle) idle(startOffline, { timeout: 2000 });
+else window.setTimeout(startOffline, 1200);
