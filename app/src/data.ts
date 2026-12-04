@@ -103,6 +103,23 @@ type Store = Saved & {
   grade: (id: string, known: boolean) => void; remember: (row: Review) => void;
   forget: (lessonId: string, text: string) => void;
 };
+const remapLessonId = (id: string) => {
+  const match = /^vol(\d+)-(\d+)$/.exec(id);
+  if (!match) return id;
+  const volume = Number(match[1]);
+  const next = volume === 2 ? 4 : volume === 3 ? 2 : volume === 4 ? 3 : volume;
+  return `vol${next}-${match[2]}`;
+};
+const remapCardKey = (key: string) => {
+  try {
+    const value = JSON.parse(key);
+    if (Array.isArray(value) && typeof value[0] === 'string') {
+      value[0] = remapLessonId(value[0]);
+      return JSON.stringify(value);
+    }
+  } catch {}
+  return key;
+};
 export const useLearning = create<Store>()(persist((set) => ({
   options: defaultOptions, completed: [], last: '', cards: {}, review: [],
   option: (key, value) => set((current) => ({ options: { ...current.options, [key]: value } })),
@@ -113,7 +130,23 @@ export const useLearning = create<Store>()(persist((set) => ({
   remember: (row) => set((current) => current.review.some((item) => item.lessonId === row.lessonId && item.text === row.text)
     ? current : { review: [...current.review, row] }),
   forget: (lessonId, text) => set((current) => ({ review: current.review.filter((row) => row.lessonId !== lessonId || row.text !== text) })),
-}), { name: `${appName.toLowerCase()}-study-v1` }));
+}), {
+  name: `${appName.toLowerCase()}-study-v1`,
+  version: 2,
+  migrate: (persisted, version) => {
+    if (version >= 2 || !persisted) return persisted as Saved;
+    const state = persisted as Saved;
+    const cards = Object.fromEntries(Object.entries(state.cards ?? {}).map(([key, due]) => [remapCardKey(key), due]));
+    return {
+      ...state,
+      options: { ...defaultOptions, ...(state.options ?? {}) },
+      completed: [...new Set((state.completed ?? []).map(remapLessonId))],
+      last: state.last ? remapLessonId(state.last) : '',
+      cards,
+      review: (state.review ?? []).map((row) => ({ ...row, lessonId: remapLessonId(row.lessonId) })),
+    } as Saved;
+  },
+}));
 
 export function downloadBackup() {
   const { options, completed, last, cards, review } = useLearning.getState();

@@ -17,7 +17,7 @@ const labels = { basic: '기본 대화', applied: '응용 대화', words: '주�
 type Tab = keyof typeof labels;
 const tabs = Object.keys(labels) as Tab[];
 const title = ({ title, volume, number }: { title: string; volume: number; number: number }) => `${volume}권 ${number}과 · ${title}`;
-const levelTitles: Record<number, string> = { 1: '일상 회화', 2: '여행·현지 생활', 3: '업무·협업', 4: '비즈니스·관계·발표' };
+const levelTitles: Record<number, string> = { 1: '원어 귀 트이기', 2: '원어 벽 뚫기', 3: '네이티브 리듬 정복', 4: '프리토킹 마스터' };
 const recommendedOrder = (content: Content) => {
   const books = content.course.volumes.map((book, index) => ({ ...book, number: index + 1 }));
   return [...books].sort((a, b) => a.level - b.level || a.number - b.number)
