@@ -17,6 +17,12 @@ const labels = { basic: '기본 대화', applied: '응용 대화', words: '주�
 type Tab = keyof typeof labels;
 const tabs = Object.keys(labels) as Tab[];
 const title = ({ title, volume, number }: { title: string; volume: number; number: number }) => `${volume}권 ${number}과 · ${title}`;
+const levelTitles: Record<number, string> = { 1: '일상 회화', 2: '여행·현지 생활', 3: '업무·협업', 4: '비즈니스·관계·발표' };
+const recommendedOrder = (content: Content) => {
+  const books = content.course.volumes.map((book, index) => ({ ...book, number: index + 1 }));
+  return [...books].sort((a, b) => a.level - b.level || a.number - b.number)
+    .flatMap((book) => content.entries.filter((entry) => entry.volume === book.number));
+};
 
 export default function App({ content }: { content: Content }) {
   const { pathname } = useLocation();
@@ -65,7 +71,10 @@ function Home({ content }: { content: Content }) {
   const { course } = content;
   const { last, completed } = useLearning();
   const available = content.entries.filter((entry) => content.available.includes(entry.id));
-  const next = available.find((entry) => entry.id === last) ?? available[0];
+  const ordered = recommendedOrder(content).filter((entry) => content.available.includes(entry.id));
+  const next = ordered.find((entry) => entry.id === last && !completed.includes(entry.id))
+    ?? ordered.find((entry) => !completed.includes(entry.id))
+    ?? ordered[0] ?? available[0];
   const done = available.filter((entry) => completed.includes(entry.id)).length;
   return <>
     <div role="status" className="card" style={{ borderColor: '#f59e0b', background: '#fffbeb', color: '#78350f' }}>
@@ -100,7 +109,7 @@ function Path({ content }: { content: Content }) {
   return <>
     <h1>학습 경로</h1>
     <div className="grid" aria-label="레벨 선택">{levels.map((value) => <button key={value} type="button" aria-pressed={level === value}
-      onClick={() => setQuery({ level: String(value) })}>Lv.{value}</button>)}</div>
+      onClick={() => setQuery({ level: String(value) })}>Lv.{value} · {levelTitles[value]}</button>)}</div>
     <div className="grid" aria-label="권 선택">{books.map((item) => <button key={item.number} type="button" aria-pressed={book.number === item.number}
       onClick={() => setQuery({ level: String(level), volume: String(item.number) })}>{item.number}권 · {item.title}</button>)}</div>
     <p className="card">{available.filter((entry) => completed.includes(entry.id)).length}/{available.length}과 완료 · 편성 {entries.length}과</p>
