@@ -80,6 +80,34 @@ export async function loadAllLessons(): Promise<Record<string, Lesson>> {
   return Object.assign({}, ...await Promise.all(volumes.map(loadVolume))) as Record<string, Lesson>;
 }
 
+export type DictSense = { id: string; order: number; korean: string; partOfSpeech?: string; etymology?: string };
+export type DictEntry = {
+  id: string; lang: string; headword: string;
+  reading: { value: string; kind: string };
+  partOfSpeech?: string; etymology?: string; lemma?: string;
+  senses: DictSense[]; sources: string[]; status: 'draft' | 'approved';
+};
+const dictCache = new Map<string, Promise<DictEntry[]>>();
+const foldTerm = (value: string) => value.normalize('NFC').toLocaleLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+function dictLetter(term: string) {
+  const first = term.normalize('NFD').replace(/[\u0300-\u036f]/g, '').charAt(0).toLowerCase();
+  return /^[a-z]$/.test(first) ? first : '0';
+}
+export function loadDictLetter(letter: string): Promise<DictEntry[]> {
+  const cached = dictCache.get(letter);
+  if (cached) return cached;
+  const request = fetch(`${import.meta.env.BASE_URL}data/dict-${letter}.json`)
+    .then((response) => (response.ok ? response.json() as Promise<DictEntry[]> : []))
+    .catch(() => [] as DictEntry[]);
+  dictCache.set(letter, request);
+  return request;
+}
+export async function lookupDictionary(term: string): Promise<DictEntry | undefined> {
+  const entries = await loadDictLetter(dictLetter(term));
+  const key = foldTerm(term);
+  return entries.find((entry) => foldTerm(entry.headword) === key);
+}
+
 export const TARGETS = [
   ['basic', '기본 대화'], ['applied', '응용 대화'], ['phrases', '핵심 문장'], ['all', '기본·응용 대화 + 핵심 문장'],
 ] as const;

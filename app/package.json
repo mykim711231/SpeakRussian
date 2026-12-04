@@ -7,8 +7,8 @@
     "node": ">=22.12"
   },
   "scripts": {
-    "dev": "node scripts/build-content.mjs && vite",
-    "build": "node scripts/build-content.mjs && tsc --noEmit && vite build",
+    "dev": "node scripts/build-content.mjs && node scripts/build-dictionary.mjs && vite",
+    "build": "node scripts/build-content.mjs && node scripts/build-dictionary.mjs && tsc --noEmit && vite build",
     "preview": "vite preview",
     "verify:pwa": "node scripts/verify-pwa.mjs",
     "verify:content": "node scripts/build-content.mjs --verify",
