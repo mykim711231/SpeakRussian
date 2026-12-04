@@ -264,7 +264,10 @@ function LessonBody({ lesson, locale }: { lesson: Lesson; locale: string }) {
         {wordSenses.slice(1).map((sense) => renderSense(sense, false))}
       </details>}
       {selected.related?.length ? <details><summary>관련 어휘</summary>{selected.related.map((item) => <p key={item.entryId}>{item.entryId} · {item.relation}</p>)}</details> : null}
-      <Link to={`/lesson/${selected.sources[0].lessonId}`}>출처 · {selected.sources[0].volume}권 {selected.sources[0].lessonNo}과</Link>
+      {selected.sources[0] && <Link to={`/lesson/${selected.sources[0].lessonId}`}>출처 · {selected.sources[0].volume}권 {selected.sources[0].lessonNo}과</Link>}
+      {selected.sources.length > 1 && <details><summary>다른 출처 {selected.sources.length - 1}곳</summary>
+        {selected.sources.slice(1).map((source, index) => <Link key={`${source.lessonId}-${index}`} to={`/lesson/${source.lessonId}`}>{source.volume}권 {source.lessonNo}과</Link>)}
+      </details>}
     </Modal>}
   </>;
 }
