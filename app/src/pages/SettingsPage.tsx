@@ -374,4 +374,16 @@ export default function SettingsPage() {
             <span className="inline-flex items-center gap-2"><Icon name="download" size={16} className="text-brand" /> 앱 설치 안내 다시 보기</span>
             <Icon name="chevronRight" size={16} className="text-slate-400" />
           </button>
-          <button type="button" onClick={() => { if (window.confirm('화면
+          <button type="button" onClick={() => { if (window.confirm('화면·음성·학습 설정만 기본값으로 되돌릴까요? 학습 진도와 기록은 유지됩니다.')) s.resetSettings(); }} className="w-full px-4 py-3 text-left text-sm font-semibold text-red-700">
+            설정만 초기화
+          </button>
+        </Card>
+      </section>
+
+      <div className="text-center text-xs text-slate-400">
+        <p>SpeakRussian · 8권 160과</p>
+        <Link to="/path" className="text-brand underline">학습 경로로</Link>
+      </div>
+    </main>
+  );
+}

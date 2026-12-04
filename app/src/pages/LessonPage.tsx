@@ -444,4 +444,9 @@ function DialogueLine({ turn, markId, playing, showTarget, showReading, showKo, 
           <p className="text-xs text-slate-500">{turn.speaker}</p>
           {showTarget && <WordText text={shown} ruby={ruby} className="font-target text-xl leading-snug" onSelect={onWord} />}
           {showTarget && showReading && turn.reading && !ruby && <p lang="ko" className="text-base leading-snug text-slate-600">{formatReading(turn.reading)}</p>}
-          {showKo && <p className="text-sm
+          {showKo && <p className="text-sm text-slate-600">{turn.ko}</p>}
+        </div>
+      </div>
+    </div>
+  );
+}

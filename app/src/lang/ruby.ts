@@ -1,4 +1,5 @@
 import { LANG } from './config';
+import { tokenizeWords } from '../lib/wordLookup';
 
 /** 본문 글자 위에 얹을 발음. [start, end) 는 본문 문자열의 UTF-16 위치. */
 export type RubySpan = { start: number; end: number; rt: string };
@@ -28,7 +29,24 @@ function alignPinyin(text: string, reading: string): RubySpan[] | null {
     }
     return spans.length && k === syllables.length ? spans : null;
   };
-  return run(false) ?? run(true);
+  const spans = run(false) ?? run(true);
+  return spans && groupByWord(text, spans);
+}
+
+/** 같은 단어(분절 결과)에 속한 이웃 한자들의 병음을 한 루비로 묶는다(你好 → nǐ hǎo). 분절을 못 쓰면 글자별 그대로다. */
+function groupByWord(text: string, spans: RubySpan[]): RubySpan[] {
+  const words = tokenizeWords(text);
+  if (!words.length) return spans;
+  const out: RubySpan[] = [];
+  for (const span of spans) {
+    const word = words.find((w) => span.start >= w.start && span.start < w.end);
+    const prev = out[out.length - 1];
+    if (word && prev && prev.end === span.start && prev.start >= word.start && span.end <= word.end) {
+      prev.end = span.end;
+      prev.rt = `${prev.rt} ${span.rt}`;
+    } else out.push({ ...span });
+  }
+  return out;
 }
 
 /** 일본어: 가나는 읽기와 글자 그대로 맞추고, 그 사이 한자 덩어리에 읽기를 배정한다. */

@@ -135,3 +135,15 @@ export const useSettingsStore = create<S>()(
       version: 4,
       migrate: (persisted) => {
         const state = (persisted ?? {}) as Partial<S>;
+        return {
+          ...state,
+          theme: state.theme === 'system' || !state.theme ? 'light' : state.theme,
+          // 발음 토글이 둘로 갈렸다. 예전에 발음을 껐다면 본문도 꺼진 채로 둔다.
+          showDialogueReading: state.showDialogueReading ?? state.showIpa ?? true,
+          deviceAB: state.deviceAB ?? true,
+          voiceUriB: state.voiceUriB ?? null,
+        } as S;
+      },
+    },
+  ),
+);

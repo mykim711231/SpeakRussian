@@ -221,4 +221,12 @@ export async function restoreBackup(backup: Backup): Promise<void> {
       } catch {
         throw new Error('저장 오류가 발생해 복원을 끝내지 못했어요. 백업 파일을 보관하고 다시 시도해 주세요.');
       }
-      throw new Error('복원을 취소했어요. 브라우저 저�
+      throw new Error('복원을 취소했어요. 브라우저 저장 공간을 확인한 뒤 다시 시도해 주세요.');
+    }
+
+    await Promise.all(groups.map(([persist]) => persist.rehydrate()));
+  };
+
+  if (navigator.locks) await navigator.locks.request('speakrussian-backup-restore', restore);
+  else await restore();
+}
