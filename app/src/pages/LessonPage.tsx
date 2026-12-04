@@ -362,7 +362,7 @@ export default function LessonPage() {
                     const current = playing?.kind === dialog.kind && playing.idx === index;
                     const lineShowTarget = showTarget && (!stage?.recall || current);
                     return (
-                      <DialogueLine key={i} turn={t} markId={sentenceMarkId(lesson.id, dialog.kind, t.tl)} playing={current} showTarget={lineShowTarget} showReading={LANG.dialogueReading && settings.showDialogueReading} showKo={showKorean} showChunks={settings.showChunks} onPlay={() => void playText(dialog.kind, index, t.tl, t.speaker)} onWord={openWord} location={location(dialog.kind, index)} />
+                      <DialogueLine key={i} turn={t} markId={sentenceMarkId(lesson.id, dialog.kind, t.tl)} playing={current} showTarget={lineShowTarget} showReading={LANG.dialogueReading && settings.showDialogueReading} readingMode={!settings.fadeReading || lesson.level <= 2 ? 'show' : lesson.level === 3 ? 'tap' : 'hide'} showKo={showKorean} showChunks={settings.showChunks} onPlay={() => void playText(dialog.kind, index, t.tl, t.speaker)} onWord={openWord} location={location(dialog.kind, index)} />
                     );
                   })}
                 </section>
@@ -419,12 +419,14 @@ function DialogText({ text }: { text: string }) {
     : part);
 }
 
-function DialogueLine({ turn, markId, playing, showTarget, showReading, showKo, showChunks, onPlay, onWord, location }: {
+function DialogueLine({ turn, markId, playing, showTarget, showReading: readingOn, readingMode, showKo, showChunks, onPlay, onWord, location }: {
   turn: Turn;
   markId: string;
   playing: boolean;
   showTarget: boolean;
   showReading: boolean;
+  /** show: 항상, tap: 줄마다 눌러서 보기, hide: 숨김(수준별 발음 줄이기). */
+  readingMode: 'show' | 'tap' | 'hide';
   showKo: boolean;
   showChunks: boolean;
   onPlay: () => void;
@@ -432,6 +434,8 @@ function DialogueLine({ turn, markId, playing, showTarget, showReading, showKo, 
   location: { id: string; tabIndex: number | undefined; 'data-expression-match': boolean | undefined };
 }) {
   const shown = turn.chunks.join(showChunks ? ' / ' : ' ');
+  const [revealed, setRevealed] = useState(false);
+  const showReading = readingOn && (readingMode === 'show' || (readingMode === 'tap' && revealed));
   const ruby = useMemo(() => (showReading ? alignRuby(shown, turn.reading) : null), [showReading, shown, turn.reading]);
   return (
     <div {...location} aria-current={playing || undefined} className={`rounded-xl border p-3 ${playing ? 'border-brand bg-brand-50' : 'border-slate-200 bg-white'}`}>
@@ -444,6 +448,11 @@ function DialogueLine({ turn, markId, playing, showTarget, showReading, showKo, 
           <p className="text-xs text-slate-500">{turn.speaker}</p>
           {showTarget && <WordText text={shown} ruby={ruby} className="font-target text-xl leading-snug" onSelect={onWord} />}
           {showTarget && showReading && turn.reading && !ruby && <p lang="ko" className="text-base leading-snug text-slate-600">{formatReading(turn.reading)}</p>}
+          {showTarget && readingOn && readingMode === 'tap' && turn.reading && (
+            <button type="button" aria-pressed={revealed} onClick={() => setRevealed((v) => !v)} className="mt-1 rounded-full border border-slate-300 px-2 py-0.5 text-xs text-slate-600">
+              {revealed ? `${LANG.readingLabel} 숨기기` : `${LANG.readingLabel} 보기`}
+            </button>
+          )}
           {showKo && <p className="text-sm text-slate-600">{turn.ko}</p>}
         </div>
       </div>

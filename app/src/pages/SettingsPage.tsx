@@ -141,6 +141,11 @@ export default function SettingsPage() {
               <Toggle label={`본문 발음 (${LANG.readingLabel})`} on={s.showDialogueReading} onClick={() => s.toggle('showDialogueReading')} />
             </Row>
           )}
+          {LANG.dialogueReading && (
+            <Row label="수준별 발음 줄이기" description="1·2레벨은 발음을 보이고, 3레벨은 줄마다 눌러서 보고, 4레벨은 숨겨요. 단어 발음은 그대로예요.">
+              <Toggle label="수준별 발음 줄이기" on={s.fadeReading} onClick={() => s.toggle('fadeReading')} />
+            </Row>
+          )}
           <Row label={LANG.dialogueReading ? `단어 발음 (${LANG.readingLabel})` : `발음 표시 (${LANG.readingLabel})`} description="단어장·단어 시트·플래시카드에서 단어의 발음을 보여줍니다.">
             <Toggle label={LANG.dialogueReading ? `단어 발음 (${LANG.readingLabel})` : `발음 표시 (${LANG.readingLabel})`} on={s.showIpa} onClick={() => s.toggle('showIpa')} />
           </Row>

@@ -96,6 +96,7 @@ function readSettings(value: unknown): SettingsData {
     voiceUriB = null,
     showIpa = STUDY_SETTING_DEFAULTS.showIpa,
     showDialogueReading: dialogueReadingRaw,
+    fadeReading = STUDY_SETTING_DEFAULTS.fadeReading,
     theme = STUDY_SETTING_DEFAULTS.theme,
     autoDownload = STUDY_SETTING_DEFAULTS.autoDownload,
     onboarded = STUDY_SETTING_DEFAULTS.onboarded,
@@ -114,7 +115,7 @@ function readSettings(value: unknown): SettingsData {
   } = object(value);
   if (typeof showTarget !== 'boolean' || typeof showKo !== 'boolean' || typeof showChunks !== 'boolean' || typeof showIpa !== 'boolean' || typeof flashcardAutoPlay !== 'boolean') invalid();
   const showDialogueReading = dialogueReadingRaw === undefined ? showIpa : dialogueReadingRaw; // 이전 백업은 발음 토글 하나였다
-  if (typeof showDialogueReading !== 'boolean') invalid();
+  if (typeof showDialogueReading !== 'boolean' || typeof fadeReading !== 'boolean') invalid();
   if (theme !== 'light' && theme !== 'sepia' && theme !== 'dark' && theme !== 'system') invalid();
   if (typeof keepAwake !== 'boolean' || typeof wifiOnlyDownloads !== 'boolean') invalid();
   if (typeof autoDownload !== 'boolean' || typeof onboarded !== 'boolean' || typeof installDismissedAt !== 'number') invalid();
@@ -131,7 +132,7 @@ function readSettings(value: unknown): SettingsData {
   if (koreanVoiceUri !== null && typeof koreanVoiceUri !== 'string') invalid();
   if (!isPlaybackRate(koreanRate)) invalid();
   if (koOrder !== 'after' && koOrder !== 'before') invalid();
-  return { showTarget, showKo, showChunks, showIpa, showDialogueReading, theme: theme as SettingsData['theme'], keepAwake, ttsVolume, wifiOnlyDownloads, autoDownload, onboarded, installDismissedAt, fontSize, blueLight: blueLight as SettingsData['blueLight'], level: level as SettingsData['level'], flashcardAutoPlay, rate, voiceMode, deviceAB, voiceUri, voiceUriB, readKoreanInLessons, readKoreanInPractice, koreanVoiceUri, koreanRate, koOrder };
+  return { showTarget, showKo, showChunks, showIpa, showDialogueReading, fadeReading, theme: theme as SettingsData['theme'], keepAwake, ttsVolume, wifiOnlyDownloads, autoDownload, onboarded, installDismissedAt, fontSize, blueLight: blueLight as SettingsData['blueLight'], level: level as SettingsData['level'], flashcardAutoPlay, rate, voiceMode, deviceAB, voiceUri, voiceUriB, readKoreanInLessons, readKoreanInPractice, koreanVoiceUri, koreanRate, koOrder };
 }
 
 function readFlashcards(value: unknown) {
