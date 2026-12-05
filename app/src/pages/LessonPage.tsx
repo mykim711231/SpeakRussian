@@ -283,18 +283,22 @@ export default function LessonPage() {
       </header>
 
       <div ref={follow.controlsRef} role="group" aria-label="학습 도구" className="sticky z-20 flex flex-wrap items-center gap-2 bg-paper py-1">
-        <Link to={`/daily?id=${lesson.id}`} className="inline-flex items-center gap-1 whitespace-nowrap rounded-full border border-brand bg-brand px-2 py-1.5 text-sm font-semibold text-white">
-          <Icon name="timer" size={14} /> 10분 데일리
-        </Link>
-        <Link to={`/mastery?id=${lesson.id}`} className="inline-flex items-center gap-1 whitespace-nowrap rounded-full border border-brand px-2 py-1.5 text-sm font-semibold text-brand">
-          <Icon name="target" size={14} /> 심화 학습
-        </Link>
-        <button type="button" onClick={() => playCurrent(true)} className={`${chip(!!stage, 'px-2')} whitespace-nowrap`} aria-pressed={!!stage} disabled={!lines.length}>
-          {stage ? '학습 듣기 멈추기' : `${TAB_NAMES[tab]} ${LISTENING_STAGES.length}단계 학습 듣기`}
-        </button>
-        <button type="button" onClick={() => playCurrent()} className={`${chip(sequencePlaying, 'px-2')} whitespace-nowrap`} aria-pressed={sequencePlaying} disabled={!lines.length}>
-          <span className="inline-flex items-center gap-1"><Icon name={sequencePlaying ? 'stop' : 'play'} size={14} /> {sequencePlaying ? '멈추기' : `${TAB_NAMES[tab]} 전체 듣기`}</span>
-        </button>
+        <div className="flex w-full flex-wrap gap-2">
+          <Link to={`/daily?id=${lesson.id}`} className="inline-flex items-center gap-1 whitespace-nowrap rounded-full border border-brand bg-brand px-2 py-1.5 text-sm font-semibold text-white">
+            <Icon name="timer" size={14} /> 10분 데일리
+          </Link>
+          <Link to={`/mastery?id=${lesson.id}`} className="inline-flex items-center gap-1 whitespace-nowrap rounded-full border border-brand px-2 py-1.5 text-sm font-semibold text-brand">
+            <Icon name="target" size={14} /> 심화 학습
+          </Link>
+        </div>
+        <div className="flex w-full flex-wrap gap-2">
+          <button type="button" onClick={() => playCurrent(true)} className={`${chip(!!stage, 'px-2')} whitespace-nowrap`} aria-pressed={!!stage} disabled={!lines.length}>
+            {stage ? '학습 듣기 멈추기' : `${TAB_NAMES[tab]} ${LISTENING_STAGES.length}단계 학습 듣기`}
+          </button>
+          <button type="button" onClick={() => playCurrent()} className={`${chip(sequencePlaying, 'px-2')} whitespace-nowrap`} aria-pressed={sequencePlaying} disabled={!lines.length}>
+            <span className="inline-flex items-center gap-1"><Icon name={sequencePlaying ? 'stop' : 'play'} size={14} /> {sequencePlaying ? '멈추기' : `${TAB_NAMES[tab]} 전체 듣기`}</span>
+          </button>
+        </div>
         {playing?.sequence && (
           <span role="status" className="basis-full rounded-lg border border-brand bg-white px-3 py-1.5 text-xs text-brand">
             {stage && activeStage != null ? `${activeStage + 1}/${LISTENING_STAGES.length}단계 · ${stage.label} · ` : '재생 중 '}
@@ -327,10 +331,10 @@ export default function LessonPage() {
         {playing && !playing.sequence && <span className="self-center text-xs text-slate-500">재생 중</span>}
       </div>
       {!stage && settings.showTarget && (
-        <p className="text-xs text-slate-600">러시아어 단어를 누르면 뜻과 발음을 볼 수 있어요. <Link to="/dictionary" className="font-semibold text-brand underline">단어장에서 묶음 암기</Link>{settings.showIpa && STRESS_LEGEND && <> {STRESS_LEGEND}</>}</p>
+        <p className="text-xs text-slate-600">러시아어 단어를 누르면 뜻과 발음을 볼 수 있어요.{settings.showIpa && STRESS_LEGEND && <> {STRESS_LEGEND}</>}</p>
       )}
       {!stage && tabDialogs.length > 0 && (
-        <p className="text-xs text-slate-600">이해도 표시를 누르면 ✓ 이해했어요, ? 헷갈려요, ! 다시 볼래요 순서로 바뀌어요. !에서 한 번 더 누르면 표시가 지워져요. <Link to="/review#sentence-marks-heading" className="font-semibold text-brand underline">표시한 문장 보기</Link></p>
+        <p className="text-xs text-slate-600">이해도 표시를 누르면 ✓ 이해했어요, ? 헷갈려요, ! 다시 볼래요 순서로 바뀌어요. !에서 한 번 더 누르면 표시가 지워져요.</p>
       )}
 
       {!isVocabulary && (
