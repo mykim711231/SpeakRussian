@@ -333,9 +333,6 @@ export default function LessonPage() {
       {!stage && settings.showTarget && (
         <p className="text-xs text-slate-600">러시아어 단어를 누르면 뜻과 발음을 볼 수 있어요.{settings.showIpa && STRESS_LEGEND && <> {STRESS_LEGEND}</>}</p>
       )}
-      {!stage && tabDialogs.length > 0 && (
-        <p className="text-xs text-slate-600">이해도 표시를 누르면 ✓ 이해했어요, ? 헷갈려요, ! 다시 볼래요 순서로 바뀌어요. !에서 한 번 더 누르면 표시가 지워져요.</p>
-      )}
 
       {!isVocabulary && (
         <div {...panelProps} className="space-y-4">
