@@ -5,6 +5,7 @@ import { useSettingsStore } from '../stores/useSettingsStore';
 
 const B = import.meta.env.BASE_URL;
 const CORE_CACHE = 'speakrussian-core-v1';
+const AUDIO_RESUME_KEY = `${CORE_CACHE}:audio-resume`;
 const CORE = ['index.html', 'data/lessons-meta.json', 'data/word-index.json', 'data/expression-index.json', 'data/vocabulary-groups.json', `data/${LANG.code}-tts-manifest.json`, `data/${LANG.code}-b-tts-manifest.json`,
   ...Array.from({ length: LANG.volumes }, (_, i) => `data/lessons-vol${i + 1}.json`)];
 let registration: ServiceWorkerRegistration | undefined;
@@ -24,22 +25,91 @@ function coreVersion(): string {
   return `${__APP_VERSION__}-${__APP_BUILD__}`;
 }
 
-/** 캐시만 확인해 코어 준비 상태를 갱신한다. 부팅 중에는 네트워크로 받지 않는다. */
-async function refreshCoreStatus(): Promise<void> {
+function rememberAudioDownload(inProgress: boolean): void {
   try {
-    const cache = await caches.open(CORE_CACHE);
-    const cachedVersion = await cache.match('core-version').then((r) => (r ? r.text() : null)).catch(() => null);
-    useOfflineStore.setState({ core: cachedVersion === coreVersion() ? 'ready' : 'idle' });
-  } catch { useOfflineStore.setState({ core: 'idle' }); }
+    if (inProgress) sessionStorage.setItem(AUDIO_RESUME_KEY, '1');
+    else sessionStorage.removeItem(AUDIO_RESUME_KEY);
+  } catch {
+    // 세션 저장소를 사용할 수 없어도 음원 저장은 계속한다.
+  }
+}
+
+function resumeInterruptedAudio(): void {
+  const state = useOfflineStore.getState();
+  if (state.audio === 'ready') {
+    rememberAudioDownload(false);
+    return;
+  }
+  const { voiceMode, autoDownload } = useSettingsStore.getState();
+  if (interacted || manualHold || voiceMode !== 'recorded' || !autoDownload) return;
+  try {
+    if (sessionStorage.getItem(AUDIO_RESUME_KEY) !== '1') return;
+  } catch {
+    return;
+  }
+  // 다운로드 중 새로고침한 탭에서는 기존 자동 저장을 이어간다.
+  interacted = true;
+  if (state.core === 'ready') void resumeOfflineDownload();
+  else void prepareOffline();
+}
+
+/** 부팅 중에는 로컬 교재 목록과 저장된 음원만 확인한다. */
+async function refreshCoreStatus(): Promise<void> {
+  let cache: Cache;
+  try {
+    cache = await caches.open(CORE_CACHE);
+    const cachedVersion = await cache.match('core-version').then((r) => (r ? r.text() : null));
+    if (cachedVersion !== coreVersion()) {
+      useOfflineStore.setState({ core: 'idle' });
+      return;
+    }
+    useOfflineStore.setState({ core: 'ready' });
+  } catch {
+    useOfflineStore.setState({ core: 'idle' });
+    return;
+  }
+
+  if (running || manualHold || useOfflineStore.getState().audio !== 'idle'
+    || useSettingsStore.getState().voiceMode !== 'recorded') return;
+  try {
+    const urls = await allAudioUrls(undefined, cache);
+    if (!urls.length) return;
+    const saved = await cachedCount(urls);
+    if (running || manualHold || useOfflineStore.getState().audio !== 'idle') return;
+    if (saved === urls.length) {
+      rememberAudioDownload(false);
+      useOfflineStore.setState({ audio: 'ready', done: saved, total: urls.length, failed: 0 });
+    } else if (saved > 0 && !interacted && useSettingsStore.getState().autoDownload) {
+      rememberAudioDownload(true);
+    }
+  } catch {
+    // 캐시나 저장소를 읽을 수 없으면 기존 시작 흐름에서 확인한다.
+  }
 }
 
 let manualHold = 0;
 
-function shouldDownloadAudio(): boolean {
-  const { voiceMode, autoDownload, wifiOnlyDownloads } = useSettingsStore.getState();
-  const connection = (navigator as Navigator & { connection?: { type?: string } }).connection;
-  if (wifiOnlyDownloads && connection?.type === 'cellular') return false;
+function audioConnection() {
+  return (navigator as Navigator & { connection?: EventTarget & { type?: string } }).connection;
+}
+
+function wantsAudioDownload(): boolean {
+  const { voiceMode, autoDownload } = useSettingsStore.getState();
   return manualHold === 0 && voiceMode === 'recorded' && autoDownload;
+}
+
+function audioWaitState() {
+  if (!navigator.onLine) return 'offline';
+  if (wantsAudioDownload() && useSettingsStore.getState().wifiOnlyDownloads && audioConnection()?.type === 'cellular') return 'wifi';
+  return null;
+}
+
+function shouldDownloadAudio(): boolean {
+  return wantsAudioDownload() && !audioWaitState();
+}
+
+function setAudioWaiting(): void {
+  useOfflineStore.setState({ audio: audioWaitState() ?? 'paused' });
 }
 
 /** 권별·전체 수동 작업 동안 자동 저장을 멈춘다(같은 파일 중복 다운로드, 삭제 직후 재다운로드 방지). */
@@ -51,41 +121,54 @@ export async function holdOfflineDownload(): Promise<void> {
 
 export function releaseOfflineDownload(): void {
   manualHold = Math.max(0, manualHold - 1);
-  if (manualHold === 0 && shouldDownloadAudio()) void resumeOfflineDownload();
-  else if (manualHold === 0) useOfflineStore.setState({ audio: navigator.onLine ? 'paused' : 'offline' });
+  if (manualHold > 0) return;
+  if (wantsAudioDownload()) void resumeOfflineDownload();
+  else setAudioWaiting();
 }
 
 export function resumeOfflineDownload(): Promise<void> {
-  if (!shouldDownloadAudio() || useOfflineStore.getState().core !== 'ready') return Promise.resolve();
+  if (!wantsAudioDownload() || useOfflineStore.getState().core !== 'ready') return Promise.resolve();
   if (running) return running;
-  if (!navigator.onLine) {
-    useOfflineStore.setState({ audio: 'offline' });
+  const waiting = audioWaitState();
+  if (waiting) {
+    if (useOfflineStore.getState().audio !== 'ready') useOfflineStore.setState({ audio: waiting });
     return Promise.resolve();
   }
   const abort = new AbortController();
   controller = abort;
   running = (async () => {
-    useOfflineStore.setState({ audio: 'downloading', failed: 0 });
+    if (useOfflineStore.getState().audio !== 'ready') {
+      useOfflineStore.setState({ audio: 'checking', done: 0, total: 0, failed: 0 });
+    }
     try {
       const urls = await allAudioUrls(abort.signal);
-      const saved = await cachedCount(urls);
-      useOfflineStore.setState({ done: saved, total: urls.length });
-      if (abort.signal.aborted) return;
-      if (saved === urls.length) {
-        useOfflineStore.setState({ audio: 'ready' });
+      if (abort.signal.aborted) return setAudioWaiting();
+      if (!urls.length) {
+        rememberAudioDownload(false);
+        useOfflineStore.setState({ audio: 'unavailable', done: 0, total: 0 });
         return;
       }
+      const saved = await cachedCount(urls);
+      if (abort.signal.aborted) return setAudioWaiting();
+      useOfflineStore.setState({ done: saved, total: urls.length, audio: saved === urls.length ? 'ready' : 'downloading' });
+      if (saved === urls.length) {
+        rememberAudioDownload(false);
+        return;
+      }
+      rememberAudioDownload(true);
       let lastProgress = 0;
       const result = await downloadAudioUrls(urls, (progress) => {
         if (Date.now() - lastProgress < 100 && progress.done + progress.failed < progress.total) return;
         lastProgress = Date.now();
-        useOfflineStore.setState(progress);
+        useOfflineStore.setState({ ...progress, done: Math.max(saved, progress.done) });
       }, abort.signal);
-      useOfflineStore.setState({ ...result, audio: abort.signal.aborted || !shouldDownloadAudio() ? 'paused'
-        : result.done === result.total ? 'ready' : !navigator.onLine ? 'offline' : 'error' });
+      if (result.done === result.total) rememberAudioDownload(false);
+      const done = Math.max(saved, result.done);
+      const audio = done === result.total ? 'ready'
+        : audioWaitState() ?? (abort.signal.aborted || !wantsAudioDownload() ? 'paused' : 'error');
+      useOfflineStore.setState({ ...result, done, audio });
     } catch {
-      useOfflineStore.setState({ audio: !navigator.onLine ? 'offline'
-        : abort.signal.aborted ? 'paused' : 'error' });
+      useOfflineStore.setState({ audio: audioWaitState() ?? (abort.signal.aborted ? 'paused' : 'error') });
     }
   })().finally(() => {
     controller = undefined;
@@ -98,7 +181,7 @@ export function resumeOfflineDownload(): Promise<void> {
 export async function pauseOfflineDownload(): Promise<void> {
   controller?.abort();
   await running;
-  if (!shouldDownloadAudio()) useOfflineStore.setState({ audio: navigator.onLine ? 'paused' : 'offline' });
+  if (!shouldDownloadAudio() && useOfflineStore.getState().audio !== 'ready') setAudioWaiting();
 }
 
 function prepareOffline(force = false): Promise<void> {
@@ -142,10 +225,8 @@ function prepareOffline(force = false): Promise<void> {
       await migrateAudioCache();
       useOfflineStore.setState({ core: 'ready' });
       // 녹음 음원 자동 다운로드는 부팅에서 분리한다(첫 사용자 상호작용 후 시작).
-      if (useOfflineStore.getState().audio === 'idle') {
-        useOfflineStore.setState({ audio: navigator.onLine ? 'paused' : 'offline' });
-      }
-      if (interacted && shouldDownloadAudio()) void resumeOfflineDownload();
+      if (useOfflineStore.getState().audio === 'idle') setAudioWaiting();
+      if (interacted && wantsAudioDownload()) void resumeOfflineDownload();
     } catch { useOfflineStore.setState({ core: 'error' }); }
   })().finally(() => { preparing = undefined; });
   return preparing;
@@ -215,7 +296,7 @@ async function registerWorker(): Promise<void> {
         if (worker.state === 'activated') {
           activated = true;
           if (!useOfflineStore.getState().updateReady) useOfflineStore.setState({ updateState: 'current' });
-          void refreshCoreStatus();
+          void refreshCoreStatus().then(resumeInterruptedAudio);
         }
         // 이미 사용한 워커가 새 버전으로 교체되어 종료되는 것은 설치 실패가 아니다.
         if (worker.state === 'redundant' && !activated) {
@@ -232,7 +313,10 @@ async function registerWorker(): Promise<void> {
     });
     if (registration.installing) watch(registration.installing);
     if (registration.waiting) updateAvailable();
-    if (registration.active) await refreshCoreStatus();
+    if (registration.active) {
+      await refreshCoreStatus();
+      resumeInterruptedAudio();
+    }
     void checkForUpdate();
   } catch { useOfflineStore.setState({ core: 'error' }); }
 }
@@ -251,7 +335,7 @@ export function startOfflineFeatures(): void {
     interacted = true;
     // 교재·음원 자동 저장은 첫 사용자 상호작용 후에 시작한다(부팅 지연 방지).
     if (useOfflineStore.getState().core === 'ready') {
-      if (shouldDownloadAudio()) void resumeOfflineDownload();
+      if (wantsAudioDownload()) void resumeOfflineDownload();
     } else void prepareOffline();
   };
   window.addEventListener('pointerdown', markInteracted, { capture: true, once: true, passive: true });
@@ -265,10 +349,18 @@ export function startOfflineFeatures(): void {
     previousController = current;
   });
   void registerWorker();
-  useSettingsStore.subscribe((next, previous) => {
-    if (next.autoDownload === previous.autoDownload && next.voiceMode === previous.voiceMode) return;
+  const syncAudioDownload = () => {
     if (shouldDownloadAudio()) void resumeOfflineDownload();
     else void pauseOfflineDownload();
+  };
+  useSettingsStore.subscribe((next, previous) => {
+    if (next.autoDownload === previous.autoDownload && next.voiceMode === previous.voiceMode
+      && next.wifiOnlyDownloads === previous.wifiOnlyDownloads) return;
+    if (next.voiceMode !== 'recorded' || !next.autoDownload) rememberAudioDownload(false);
+    syncAudioDownload();
+  });
+  audioConnection()?.addEventListener?.('change', () => {
+    if (interacted) syncAudioDownload();
   });
   const resume = () => {
     void checkForUpdate();
@@ -278,7 +370,10 @@ export function startOfflineFeatures(): void {
     } else if (!registration) void registerWorker();
   };
   window.addEventListener('online', resume);
-  window.addEventListener('offline', () => { controller?.abort(); useOfflineStore.setState({ audio: 'offline' }); });
+  window.addEventListener('offline', () => {
+    controller?.abort();
+    if (useOfflineStore.getState().audio !== 'ready') setAudioWaiting();
+  });
   document.addEventListener('visibilitychange', () => { if (!document.hidden) resume(); });
   window.setInterval(() => { if (!document.hidden) void checkForUpdate(); }, 60 * 60 * 1000);
 }
