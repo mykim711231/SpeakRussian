@@ -35,11 +35,27 @@ async function refreshCoreStatus(): Promise<void> {
 
 let manualHold = 0;
 
-function shouldDownloadAudio(): boolean {
-  const { voiceMode, autoDownload, wifiOnlyDownloads } = useSettingsStore.getState();
-  const connection = (navigator as Navigator & { connection?: { type?: string } }).connection;
-  if (wifiOnlyDownloads && connection?.type === 'cellular') return false;
+function audioConnection() {
+  return (navigator as Navigator & { connection?: EventTarget & { type?: string } }).connection;
+}
+
+function wantsAudioDownload(): boolean {
+  const { voiceMode, autoDownload } = useSettingsStore.getState();
   return manualHold === 0 && voiceMode === 'recorded' && autoDownload;
+}
+
+function audioWaitState() {
+  if (!navigator.onLine) return 'offline';
+  if (wantsAudioDownload() && useSettingsStore.getState().wifiOnlyDownloads && audioConnection()?.type === 'cellular') return 'wifi';
+  return null;
+}
+
+function shouldDownloadAudio(): boolean {
+  return wantsAudioDownload() && !audioWaitState();
+}
+
+function setAudioWaiting(): void {
+  useOfflineStore.setState({ audio: audioWaitState() ?? 'paused' });
 }
 
 /** 권별·전체 수동 작업 동안 자동 저장을 멈춘다(같은 파일 중복 다운로드, 삭제 직후 재다운로드 방지). */
@@ -51,41 +67,46 @@ export async function holdOfflineDownload(): Promise<void> {
 
 export function releaseOfflineDownload(): void {
   manualHold = Math.max(0, manualHold - 1);
-  if (manualHold === 0 && shouldDownloadAudio()) void resumeOfflineDownload();
-  else if (manualHold === 0) useOfflineStore.setState({ audio: navigator.onLine ? 'paused' : 'offline' });
+  if (manualHold > 0) return;
+  if (wantsAudioDownload()) void resumeOfflineDownload();
+  else setAudioWaiting();
 }
 
 export function resumeOfflineDownload(): Promise<void> {
-  if (!shouldDownloadAudio() || useOfflineStore.getState().core !== 'ready') return Promise.resolve();
+  if (!wantsAudioDownload() || useOfflineStore.getState().core !== 'ready') return Promise.resolve();
   if (running) return running;
-  if (!navigator.onLine) {
-    useOfflineStore.setState({ audio: 'offline' });
+  const waiting = audioWaitState();
+  if (waiting) {
+    if (useOfflineStore.getState().audio !== 'ready') useOfflineStore.setState({ audio: waiting });
     return Promise.resolve();
   }
   const abort = new AbortController();
   controller = abort;
   running = (async () => {
-    useOfflineStore.setState({ audio: 'downloading', failed: 0 });
+    useOfflineStore.setState({ audio: 'checking', done: 0, total: 0, failed: 0 });
     try {
       const urls = await allAudioUrls(abort.signal);
-      const saved = await cachedCount(urls);
-      useOfflineStore.setState({ done: saved, total: urls.length });
-      if (abort.signal.aborted) return;
-      if (saved === urls.length) {
-        useOfflineStore.setState({ audio: 'ready' });
+      if (abort.signal.aborted) return setAudioWaiting();
+      if (!urls.length) {
+        useOfflineStore.setState({ audio: 'unavailable', done: 0, total: 0 });
         return;
       }
+      const saved = await cachedCount(urls);
+      if (abort.signal.aborted) return setAudioWaiting();
+      useOfflineStore.setState({ done: saved, total: urls.length, audio: saved === urls.length ? 'ready' : 'downloading' });
+      if (saved === urls.length) return;
       let lastProgress = 0;
       const result = await downloadAudioUrls(urls, (progress) => {
         if (Date.now() - lastProgress < 100 && progress.done + progress.failed < progress.total) return;
         lastProgress = Date.now();
-        useOfflineStore.setState(progress);
+        useOfflineStore.setState({ ...progress, done: Math.max(saved, progress.done) });
       }, abort.signal);
-      useOfflineStore.setState({ ...result, audio: abort.signal.aborted || !shouldDownloadAudio() ? 'paused'
-        : result.done === result.total ? 'ready' : !navigator.onLine ? 'offline' : 'error' });
+      const done = Math.max(saved, result.done);
+      const audio = done === result.total ? 'ready'
+        : audioWaitState() ?? (abort.signal.aborted || !wantsAudioDownload() ? 'paused' : 'error');
+      useOfflineStore.setState({ ...result, done, audio });
     } catch {
-      useOfflineStore.setState({ audio: !navigator.onLine ? 'offline'
-        : abort.signal.aborted ? 'paused' : 'error' });
+      useOfflineStore.setState({ audio: audioWaitState() ?? (abort.signal.aborted ? 'paused' : 'error') });
     }
   })().finally(() => {
     controller = undefined;
@@ -98,7 +119,7 @@ export function resumeOfflineDownload(): Promise<void> {
 export async function pauseOfflineDownload(): Promise<void> {
   controller?.abort();
   await running;
-  if (!shouldDownloadAudio()) useOfflineStore.setState({ audio: navigator.onLine ? 'paused' : 'offline' });
+  if (!shouldDownloadAudio() && useOfflineStore.getState().audio !== 'ready') setAudioWaiting();
 }
 
 function prepareOffline(force = false): Promise<void> {
@@ -142,10 +163,8 @@ function prepareOffline(force = false): Promise<void> {
       await migrateAudioCache();
       useOfflineStore.setState({ core: 'ready' });
       // 녹음 음원 자동 다운로드는 부팅에서 분리한다(첫 사용자 상호작용 후 시작).
-      if (useOfflineStore.getState().audio === 'idle') {
-        useOfflineStore.setState({ audio: navigator.onLine ? 'paused' : 'offline' });
-      }
-      if (interacted && shouldDownloadAudio()) void resumeOfflineDownload();
+      if (useOfflineStore.getState().audio === 'idle') setAudioWaiting();
+      if (interacted && wantsAudioDownload()) void resumeOfflineDownload();
     } catch { useOfflineStore.setState({ core: 'error' }); }
   })().finally(() => { preparing = undefined; });
   return preparing;
@@ -251,7 +270,7 @@ export function startOfflineFeatures(): void {
     interacted = true;
     // 교재·음원 자동 저장은 첫 사용자 상호작용 후에 시작한다(부팅 지연 방지).
     if (useOfflineStore.getState().core === 'ready') {
-      if (shouldDownloadAudio()) void resumeOfflineDownload();
+      if (wantsAudioDownload()) void resumeOfflineDownload();
     } else void prepareOffline();
   };
   window.addEventListener('pointerdown', markInteracted, { capture: true, once: true, passive: true });
@@ -265,10 +284,17 @@ export function startOfflineFeatures(): void {
     previousController = current;
   });
   void registerWorker();
-  useSettingsStore.subscribe((next, previous) => {
-    if (next.autoDownload === previous.autoDownload && next.voiceMode === previous.voiceMode) return;
+  const syncAudioDownload = () => {
     if (shouldDownloadAudio()) void resumeOfflineDownload();
     else void pauseOfflineDownload();
+  };
+  useSettingsStore.subscribe((next, previous) => {
+    if (next.autoDownload === previous.autoDownload && next.voiceMode === previous.voiceMode
+      && next.wifiOnlyDownloads === previous.wifiOnlyDownloads) return;
+    syncAudioDownload();
+  });
+  audioConnection()?.addEventListener?.('change', () => {
+    if (interacted) syncAudioDownload();
   });
   const resume = () => {
     void checkForUpdate();
@@ -278,7 +304,10 @@ export function startOfflineFeatures(): void {
     } else if (!registration) void registerWorker();
   };
   window.addEventListener('online', resume);
-  window.addEventListener('offline', () => { controller?.abort(); useOfflineStore.setState({ audio: 'offline' }); });
+  window.addEventListener('offline', () => {
+    controller?.abort();
+    if (useOfflineStore.getState().audio !== 'ready') setAudioWaiting();
+  });
   document.addEventListener('visibilitychange', () => { if (!document.hidden) resume(); });
   window.setInterval(() => { if (!document.hidden) void checkForUpdate(); }, 60 * 60 * 1000);
 }

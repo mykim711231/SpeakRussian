@@ -2,7 +2,7 @@ import { create } from 'zustand';
 
 type OfflineState = {
   core: 'idle' | 'preparing' | 'ready' | 'error' | 'unsupported';
-  audio: 'idle' | 'downloading' | 'ready' | 'paused' | 'offline' | 'error';
+  audio: 'idle' | 'checking' | 'downloading' | 'ready' | 'paused' | 'offline' | 'wifi' | 'unavailable' | 'error';
   done: number;
   total: number;
   failed: number;
