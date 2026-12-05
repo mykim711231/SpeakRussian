@@ -24,6 +24,8 @@ export const LANG = {
   rubyMode: 'none' as 'none' | 'pinyin' | 'kana',
   /** 학습 언어가 오른쪽→왼쪽이면 true(아랍어). 목표어 글자(lang 속성 요소)만 방향을 바꾸고 한국어 UI는 그대로다. */
   rtl: ('false' as string) === 'true',
+  /** 녹음 음성의 대화 A·B가 같은 목소리면 true(Doc/course.json의 ttsVoice와 ttsVoiceB가 같을 때). 설정 화면 문구에 쓴다. */
+  recordedSingleVoice: true,
   appName: 'SpeakRussian',
   appId: 'speakrussian',
   volumes: Number('8'),
