@@ -1,7 +1,7 @@
 import { readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { parseArgs } from 'node:util';
-import { audioFilename, audioTexts, bAudioFilename, bDialogueTexts, selectAudioVolumes } from './audio-catalog.mjs';
+import { audioFilename, audioTexts, bAudioFilename, bDialogueTexts, loadGroupTexts, selectAudioVolumes } from './audio-catalog.mjs';
 import { B_MANIFEST, DATA, MANIFEST, TTS_DIR, readJson } from './course-config.mjs';
 
 const { values, positionals } = parseArgs({ allowPositionals: true, options: {
@@ -34,7 +34,10 @@ function verify(manifest, textsForVolume, filenameForText) {
   };
 }
 
-const primary = values.b ? null : verify(loadManifest(MANIFEST), audioTexts, audioFilename);
+const primary = values.b ? null : verify(loadManifest(MANIFEST), (lessons) => {
+  const ids = new Set(lessons.map((lesson) => lesson.id));
+  return audioTexts(lessons, loadGroupTexts(DATA, ids));
+}, audioFilename);
 const b = verify(loadManifest(B_MANIFEST), bDialogueTexts, bAudioFilename);
 
 console.log(JSON.stringify(values.b ? { b } : { primary, b }, null, 2));
