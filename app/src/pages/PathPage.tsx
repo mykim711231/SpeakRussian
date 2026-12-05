@@ -1,7 +1,8 @@
 import { LANG } from '../lang/config';
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { LEVEL_NAMES, loadMeta } from '../lib/contentLoader';
+import { LEVEL_NAMES } from '../lib/contentLoader';
+import { useLessonMeta } from '../hooks/useLessonMeta';
 import { useProgressStore } from '../stores/useProgressStore';
 import type { LessonMeta } from '../types/lesson';
 import Icon from '../components/Icon';
@@ -9,13 +10,12 @@ import Icon from '../components/Icon';
 const pickClass = (active: boolean) => `rounded-lg border px-2 py-2 text-sm font-semibold ${active ? 'border-brand bg-brand text-white' : 'border-slate-200 bg-white text-slate-600'}`;
 
 export default function PathPage() {
-  const [meta, setMeta] = useState<LessonMeta[] | null>(null);
+  const { meta, retry } = useLessonMeta();
   const [params, setParams] = useSearchParams();
   const done = useProgressStore((state) => state.done);
   const markDone = useProgressStore((state) => state.markDone);
   const markUndone = useProgressStore((state) => state.markUndone);
   const last = useProgressStore((state) => state.last);
-  useEffect(() => { void loadMeta().then(setMeta); }, []);
   const groups = useMemo(() => {
     const levels = new Map<number, Map<number, LessonMeta[]>>();
     for (const lesson of meta ?? []) {
@@ -41,14 +41,17 @@ export default function PathPage() {
     <main className="p-4 pb-28 space-y-4">
       <div className="flex items-center justify-between gap-2">
         <div>
-          <h1 className="text-xl font-bold">학습 경로</h1>
+          <h1 className="text-xl font-bold">교재 목차</h1>
           {!!volumeCount && <p className="text-xs text-slate-500">{volumeCount}권 · {meta?.length}과</p>}
         </div>
         <Link to="/" className="text-sm text-slate-500">홈</Link>
       </div>
 
-      {!meta && <p role="status" className="text-sm text-slate-600">학습 경로를 불러오는 중…</p>}
-      {meta?.length === 0 && <p role="status" className="text-sm text-slate-600">교재 목록을 불러오지 못했어요.</p>}
+      {!meta && <p role="status" className="text-sm text-slate-600">목차를 불러오는 중…</p>}
+      {meta?.length === 0 && <div className="card space-y-2">
+          <p role="status" className="text-sm text-slate-600">교재 목록을 불러오지 못했어요.</p>
+          <button type="button" onClick={retry} className="min-h-11 rounded-full border border-brand px-3 text-sm font-semibold text-brand">교재 다시 불러오기</button>
+        </div>}
       {!!volumeCount && (
         <div className="grid grid-cols-4 gap-1.5" role="group" aria-label="레벨 선택">
           {[...groups.keys()].map((value) => (
@@ -100,8 +103,10 @@ export default function PathPage() {
               </Link>
               <button type="button" aria-pressed={isDone} aria-label={`${m.no}. ${m.titleKo}: ${isDone ? '미완료로 변경' : '완료로 표시'}`}
                 onClick={() => { if (isDone) markUndone(m.id); else markDone(m.id); }}
-                className={`mr-3 grid h-8 w-8 shrink-0 place-items-center rounded-full border ${isDone ? 'border-brand bg-brand text-white' : 'border-slate-300 bg-white text-transparent hover:border-brand'}`}>
-                <Icon name="check" size={14} />
+                className="group mr-1 grid h-11 w-11 shrink-0 place-items-center rounded-full">
+                <span className={`grid h-8 w-8 place-items-center rounded-full border ${isDone ? 'border-brand bg-brand text-white' : 'border-slate-300 bg-white text-transparent group-hover:border-brand'}`}>
+                  <Icon name="check" size={14} />
+                </span>
               </button>
             </li>
           );

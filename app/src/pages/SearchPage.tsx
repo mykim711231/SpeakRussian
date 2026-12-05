@@ -55,7 +55,7 @@ export default function SearchPage() {
             type="search"
             value={input}
             onChange={(event) => setInput(event.target.value)}
-            placeholder="예: 포장, could you"
+            placeholder="예: 포장, можно мне"
             className="mt-1 block min-h-11 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 font-normal"
           />
         </label>

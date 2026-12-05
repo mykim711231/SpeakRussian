@@ -7,8 +7,16 @@ let metaP: Promise<LessonMeta[]> | null = null;
 
 export function loadMeta(): Promise<LessonMeta[]> {
   metaP ??= fetch(`${B}data/lessons-meta.json`)
-    .then((r) => (r.ok ? (r.json() as Promise<LessonMeta[]>) : []))
-    .catch(() => []);
+    .then(async (response) => {
+      if (!response.ok) throw new Error('Could not load lesson list.');
+      const rows: unknown = await response.json();
+      if (!Array.isArray(rows) || rows.length === 0) throw new Error('Lesson list is empty or invalid.');
+      return rows as LessonMeta[];
+    })
+    .catch(() => {
+      metaP = null;
+      return [];
+    });
   return metaP;
 }
 
