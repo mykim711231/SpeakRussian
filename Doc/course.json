@@ -214,5 +214,7 @@
         "다음 발표 계획 세우기"
       ]
     }
-  ]
+  ],
+  "ttsVoice": "ru-RU-SvetlanaNeural",
+  "ttsVoiceB": "ru-RU-DmitryNeural"
 }

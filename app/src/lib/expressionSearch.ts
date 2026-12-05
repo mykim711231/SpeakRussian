@@ -49,13 +49,13 @@ const PRIORITY: Record<ExpressionKind, number> = { required: 4, expanded: 3, bas
 
 function prepare(value: string): PreparedText {
   const normalized = value.normalize('NFKC').toLowerCase().replace(/[’ʼ]/gu, "'");
-  const text = normalized.match(/[\p{L}\p{N}]+(?:'[\p{L}\p{N}]+)*/gu)?.join(' ') ?? '';
+  const text = normalized.match(/[\p{L}\p{N}][\p{L}\p{M}\p{N}]*(?:'[\p{L}\p{N}][\p{L}\p{M}\p{N}]*)*/gu)?.join(' ') ?? '';
   return { text, compact: text.replace(/ /g, '') };
 }
 
 function contains(value: PreparedText, phrase: PreparedText): boolean {
   if (!phrase.text) return false;
-  if (/[가-힣]/u.test(phrase.text)) return value.compact.includes(phrase.compact);
+  if (/[가-힣\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Thai}]/u.test(phrase.text)) return value.compact.includes(phrase.compact);
   return ` ${value.text} `.includes(` ${phrase.text} `);
 }
 
